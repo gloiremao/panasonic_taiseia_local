@@ -53,7 +53,9 @@ def filter_option_map(
     if not info:
         # Before the service list is probed, do not advertise every catalog
         # mode. NXW/LXW briefly showed 智慧節能 / 送風 that the module rejects.
-        if not services:
+        # If the module explicitly rejected REG_SERVICES (e.g. UX SW_VER 2.0.5),
+        # fall back to the catalog option map so fan/swing/select stay usable.
+        if not services and not getattr(client.device, "services_rejected", False):
             return {}
         return dict(option_map)
     values = supported_values(info, list(option_map.keys()))

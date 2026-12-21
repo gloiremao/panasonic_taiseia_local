@@ -97,6 +97,35 @@ class TestProbeRegisterRejected(unittest.TestCase):
         )
         self.assertTrue(device.services[0x00].writable)
         self.assertFalse(device.services[0x07].writable)
+        self.assertFalse(device.services_rejected)
+
+    def test_probe_succeeds_when_register_and_services_rejected(self) -> None:
+        class _UxAcClient(TaiSeiaClient):
+            async def async_get_device_xml(self) -> dict:
+                self.device.mac = "DC4BA184409B"
+                return {}
+
+            async def async_set_saanet(self, frame: bytes) -> bytes:
+                replies = {
+                    "060004FFFF02": "060004000103",
+                    "060006FFFF00": "16000655582D32323837304332373039304230300032",
+                }
+                reply = replies.get(frame.hex().upper())
+                if reply is None:
+                    raise TaiSeiaCommandError(f"command rejected: {frame.hex().upper()}")
+                return bytes.fromhex(reply)
+
+        from panasonic_taiseia_local.capability import filter_option_map
+        from panasonic_taiseia_local.const import TYPE_AC
+
+        client = _UxAcClient(None, "192.0.2.201")
+        device = asyncio.run(client.async_probe())
+        self.assertEqual(device.sa_type_id, TYPE_AC)
+        self.assertEqual(device.sa_model, "UX-22870C27090B00")
+        self.assertEqual(device.services, {})
+        self.assertTrue(device.services_rejected)
+        base = {0: "Auto", 1: "1", 5: "5"}
+        self.assertEqual(filter_option_map(client, 0x02, base), base)
 
     def test_probe_fails_when_nothing_answers(self) -> None:
         class _Dead(_PiotV2Client):

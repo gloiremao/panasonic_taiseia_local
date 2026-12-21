@@ -128,6 +128,7 @@ class DeviceInfo:
     sa_model: str = ""
     sa_type_id: int = 0
     services: dict[int, ServiceInfo] = field(default_factory=dict)
+    services_rejected: bool = False
 
     @property
     def unique_id(self) -> str:
@@ -417,6 +418,19 @@ class TaiSeiaClient:
         try:
             svc_resp = await self.async_read(TYPE_REGISTER, REG_SERVICES)
             self.device.services = parse_services_pdu(svc_resp)
+        except TaiSeiaCommandError:
+            # Some PIOT-V2 modules (e.g. UX AC, SW_VER 2.0.5) reject both
+            # REG_REGISTER and REG_SERVICES while answering type/model and ALL_STATES.
+            if not reg and not (self.device.sa_type_id or self.device.sa_model):
+                raise
+            self.device.services = parse_services_pdu(reg) if reg else {}
+            if not self.device.services:
+                self.device.services_rejected = True
+            _LOGGER.debug(
+                "REG_SERVICES rejected on %s; continuing with %d service(s)",
+                self.host,
+                len(self.device.services),
+            )
         except TaiSeiaError:
             if not reg:
                 raise
